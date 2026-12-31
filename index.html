@@ -247,7 +247,7 @@ const SFX = {
     const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t);
   },
-  bonk(combo) { const p = 1 + Math.min(combo, 40) * 0.01; this.tone(220 * p, 85, 0.07, 'square', 0.07); },
+  bonk(combo) { const p = 1 + Math.min(combo, 35) * 0.01; this.tone(220 * p, 85, 0.07, 'square', 0.07); },
   slam() { this.tone(175, 38, 0.24, 'sawtooth', 0.16); this.noise(0.18, 0.16, 700); },
   bowling() { this.tone(440, 195, 0.09, 'triangle', 0.09); },
   boom() { this.tone(120, 28, 0.28, 'sawtooth', 0.17); this.noise(0.22, 0.19, 550); },
@@ -268,8 +268,6 @@ resize(); addEventListener('resize', resize);
 const keys = {};
 let gameStarted = false, paused = false, dead = false;
 let isTouchMode = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-
-// Nearly-invisible floating left joystick
 const joy = { active: false, id: null, bx: 0, by: 0, cx: 0, cy: 0, dx: 0, dy: 0, mag: 0, maxR: 54 };
 
 function enableTouchUI() {
@@ -277,57 +275,40 @@ function enableTouchUI() {
   document.getElementById('touch-slam').style.display = 'flex';
   document.getElementById('hint').style.display = 'none';
 }
-
 cv.addEventListener('touchstart', e => {
   SFX.init(); enableTouchUI();
   if (!gameStarted || paused || dead) return;
   for (const t of e.changedTouches) {
-    // Left 62% of screen spawns floating analog joystick
     if (joy.id === null && t.clientX < W * 0.62) {
       e.preventDefault();
       joy.active = true; joy.id = t.identifier;
-      joy.bx = t.clientX; joy.by = t.clientY;
-      joy.cx = t.clientX; joy.cy = t.clientY;
+      joy.bx = t.clientX; joy.by = t.clientY; joy.cx = t.clientX; joy.cy = t.clientY;
       joy.dx = 0; joy.dy = 0; joy.mag = 0;
     }
   }
 }, { passive: false });
-
 cv.addEventListener('touchmove', e => {
   if (!joy.active) return;
   for (const t of e.changedTouches) {
     if (t.identifier === joy.id) {
       e.preventDefault();
-      const vx = t.clientX - joy.bx, vy = t.clientY - joy.by;
-      const dist = Math.hypot(vx, vy);
-      const clamped = Math.min(dist, joy.maxR);
+      const vx = t.clientX - joy.bx, vy = t.clientY - joy.by, dist = Math.hypot(vx, vy), clamped = Math.min(dist, joy.maxR);
       if (dist > 6) {
-        joy.dx = vx / dist; joy.dy = vy / dist;
-        joy.mag = clamped / joy.maxR;
-        joy.cx = joy.bx + joy.dx * clamped;
-        joy.cy = joy.by + joy.dy * clamped;
-      } else {
-        joy.dx = 0; joy.dy = 0; joy.mag = 0;
-        joy.cx = joy.bx; joy.cy = joy.by;
-      }
+        joy.dx = vx / dist; joy.dy = vy / dist; joy.mag = clamped / joy.maxR;
+        joy.cx = joy.bx + joy.dx * clamped; joy.cy = joy.by + joy.dy * clamped;
+      } else { joy.dx = 0; joy.dy = 0; joy.mag = 0; joy.cx = joy.bx; joy.cy = joy.by; }
     }
   }
 }, { passive: false });
-
 function endJoy(e) {
-  for (const t of e.changedTouches) {
-    if (t.identifier === joy.id) {
-      joy.active = false; joy.id = null; joy.dx = 0; joy.dy = 0; joy.mag = 0;
-    }
-  }
+  for (const t of e.changedTouches) if (t.identifier === joy.id) { joy.active = false; joy.id = null; joy.dx = 0; joy.dy = 0; joy.mag = 0; }
 }
 cv.addEventListener('touchend', endJoy, { passive: true });
 cv.addEventListener('touchcancel', endJoy, { passive: true });
 
 const touchSlamBtn = document.getElementById('touch-slam');
 touchSlamBtn.addEventListener('touchstart', e => {
-  e.preventDefault(); e.stopPropagation();
-  SFX.init(); enableTouchUI();
+  e.preventDefault(); e.stopPropagation(); SFX.init(); enableTouchUI();
   touchSlamBtn.classList.add('pressed');
   if (gameStarted && !paused && !dead) tryPounceSlam();
 }, { passive: false });
@@ -378,12 +359,13 @@ const STAGES = [
 
 const player = {
   x: 0, y: 0, r: 15, facing: 1, moveDx: 1, moveDy: 0, walkPhase: 0, moving: false,
-  speed: 4.2, hp: 100, maxhp: 100, shield: 0, lives: 0,
-  level: 1, xp: 0, xpNext: 20,
-  dmgMult: 1.0, atkSpeedBonus: 0, // Additive attack speed!
-  magnet: 110, iframe: 0, lastHitTime: -999, healFlash: 0,
-  crit: 0.08, critMult: 1.85, lifesteal: 0, lifestealStacks: 0, thorns: 0, chill: 0, armor: 0,
-  xpMult: 1, xpFlat: 0, regenBoost: 1, lsHeal: 0, lsTimer: 0, totalHealed: 0,
+  speed: 4.1, hp: 100, maxhp: 100, shield: 0, lives: 0,
+  level: 1, xp: 0, xpNext: 22,
+  dmgMult: 1.0, atkSpeedBonus: 0,
+  magnet: 105, iframe: 0, lastHitTime: -999, healFlash: 0,
+  crit: 0.06, critMult: 1.75, lifesteal: 0, lifestealStacks: 0, thorns: 0, chill: 0, armor: 0,
+  xpMult: 1, xpFlat: 0, regenRate: 0, // NO free passive regen! Must build Power Nap / Vampire / Hearts!
+  lsHeal: 0, lsTimer: 0, totalHealed: 0,
   combo: 0, comboTimer: 0, berserk: 0, fastPawsStacks: 0,
   // Archetype Bridge & Capstone Nodes
   pinball: 0, ricochetEngine: false,
@@ -396,26 +378,24 @@ const player = {
   volatileCatnip: 0, overdriveHeart: false, greedCollar: false, zoomiesCurse: false,
   curses: [],
   // Spacebar / Right-Button Pounce Slam
-  slamCharges: 1, maxSlamCharges: 1, slamCd: 0, slamMaxCd: 165, slamDash: 0, slamDx: 1, slamDy: 0,
+  slamCharges: 1, maxSlamCharges: 1, slamCd: 0, slamMaxCd: 185, slamDash: 0, slamDx: 1, slamDy: 0,
   rerolls: 3
 };
 
 function effectiveAtkSpeed() {
-  // Additive with gentle diminishing returns past +150% so game stays readable
   const b = player.atkSpeedBonus;
-  return 1 + (b <= 1.5 ? b : 1.5 + (b - 1.5) * 0.45);
+  return 1 + (b <= 1.2 ? b : 1.2 + (b - 1.2) * 0.4);
 }
-function lsCap() { return player.hemorrhage ? 9 : 4.5; }
+function lsCap() { return player.hemorrhage ? 8 : 3.5; }
 function currentStage() { let s = STAGES[0]; for (const st of STAGES) if (player.level >= st.minLv) s = st; return s; }
 function effectiveXpMult() { const raw = player.xpMult - 1; return 1 + raw / (1 + raw * 0.5); }
 function comboMult() {
-  const cap = player.infiniteCombo ? 9999 : 40;
-  return 1 + Math.min(player.combo, cap) * 0.015; // 1.5% per kill (max +60% unless Combo Overclock)
+  const cap = player.infiniteCombo ? 9999 : 30;
+  return 1 + Math.min(player.combo, cap) * 0.01; // +1% per kill, capped +30% unless Combo Overclock
 }
 function xpForLevel(l) {
-  // Deliberate pacing: Lv2=20, Lv3=33, Lv4=49, Lv5=69, Lv6=94, Lv8=161, Lv10=260...
-  if (l <= 1) return 20;
-  return Math.floor(20 * Math.pow(1.26, l - 1) + (l - 1) * 8);
+  if (l <= 1) return 22;
+  return Math.floor(22 * Math.pow(1.27, l - 1) + (l - 1) * 9);
 }
 function ownedWeaponKeys() { return Object.keys(weapons).filter(k => weapons[k].level > 0); }
 
@@ -427,15 +407,15 @@ function healPlayer(amount) {
     player.hp += h; amount -= h; actual += h;
   }
   if (amount > 0) {
-    const s = Math.min(amount, Math.max(0, player.maxhp * 0.5 - player.shield));
+    const s = Math.min(amount, Math.max(0, player.maxhp * 0.45 - player.shield));
     player.shield += s; actual += s;
-    player.healFlash = 22;
+    player.healFlash = 20;
   }
   if (player.hemorrhage && actual > 0) {
     player.totalHealed += actual;
     if (player.totalHealed >= 25) {
       player.totalHealed -= 25;
-      novas.push({ x: player.x, y: player.y, r: 10, maxR: 135, hit: new Set(), dmg: (24 + player.level * 4) * player.dmgMult, launch: 12, color: '255,50,100' });
+      novas.push({ x: player.x, y: player.y, r: 10, maxR: 135, hit: new Set(), dmg: (26 + player.level * 4) * player.dmgMult, launch: 11, color: '255,50,100' });
     }
   }
 }
@@ -444,69 +424,69 @@ let cam = { x: 0, y: 0 };
 let enemies = [], gems = [], hearts = [], projectiles = [], particles = [], dmgTexts = [];
 let bolts = [], novas = [], orbs = [], chests = [], eshots = [], barrels = [], afterimages = [], vortices = [];
 let time = 0, kills = 0, bowlingKills = 0, hitstop = 0, shake = 0, bonkAngle = 0, orbitSpin = 0;
-let spawnTimer = 0, chestTimer = 60 * 24, barrelTimer = 60 * 11;
+let spawnTimer = 0, eliteTimer = 60 * 24, chestTimer = 60 * 26, barrelTimer = 60 * 12;
 let enemyHpMult = 1, enemySpdBonus = 1, wave = 1, waveBannerTimer = 0, initialSpawnDone = false, idleTimer = 0;
 let currentDraft = [];
 
-function enemyCap() { return Math.min(115, 28 + wave * 14); }
+function enemyCap() { return Math.min(125, 36 + wave * 15); }
 function enemySpeedScale() { return Math.min(2.15, (1 + (wave - 1) * 0.08) * enemySpdBonus); }
 
-// 4-SLOT ARSENAL (Primary Mallet + up to 3 Sub-Weapons)
+// 4-SLOT ARSENAL: Deliberate roles (most have NO knockback so defense & positioning matter!)
 const weapons = {
-  bonk:      { level: 1, timer: 0, cd: 0,   evo: false, label: 'PAW MALLET',  desc: 'Sweeping mallet knocks vermin back (evolves at Lv4)' },
-  orbit:     { level: 0, timer: 0, cd: 0,   evo: false, label: 'CAT BELLS',   desc: 'Cyan cat-bells orbit you & shred nearby vermin' },
-  claws:     { level: 0, timer: 0, cd: 42,  evo: false, label: 'CLAW FLURRY', desc: 'Rapid piercing claw crescents (high Crit synergy)' },
-  thrower:   { level: 0, timer: 0, cd: 58,  evo: false, label: 'FISHARANG',   desc: 'Piercing boomerang fishbones curve out & return' },
-  lightning: { level: 0, timer: 0, cd: 86,  evo: false, label: 'STATIC FUR',  desc: 'Chain lightning (combos w/ Chill -> SUPERCONDUCT)' },
+  bonk:      { level: 1, timer: 0, cd: 0,   evo: false, label: 'PAW MALLET',  desc: 'Sweeping mallet with light push (evolves at Lv4)' },
+  orbit:     { level: 0, timer: 0, cd: 0,   evo: false, label: 'CAT BELLS',   desc: 'Cyan cat-bells slice nearby vermin (no knockback)' },
+  claws:     { level: 0, timer: 0, cd: 44,  evo: false, label: 'CLAW FLURRY', desc: 'Rapid piercing claw slashes (built for Crit builds)' },
+  thrower:   { level: 0, timer: 0, cd: 62,  evo: false, label: 'FISHARANG',   desc: 'Piercing boomerang fishbone curves out & returns' },
+  lightning: { level: 0, timer: 0, cd: 90,  evo: false, label: 'STATIC FUR',  desc: 'Chain lightning (combos w/ Chill -> SUPERCONDUCT)' },
   flame:     { level: 0, timer: 0, cd: 0,   evo: false, label: 'CATNIP FIRE', desc: 'Burning aura + BURN (combos w/ Chill -> STEAM)' },
-  shotgun:   { level: 0, timer: 0, cd: 72,  evo: false, label: 'HAIRBALLS',   desc: 'Heavy bowling-knockback spread at nearest crowd' },
-  missiles:  { level: 0, timer: 0, cd: 124, evo: false, label: 'LASER DOTS',  desc: 'Homing explosive red-dot micro-rockets' },
-  nova:      { level: 0, timer: 0, cd: 150, evo: false, label: 'HISS WAVE',   desc: 'Radial shockwave that bowls surrounding vermin' },
-  vortex:    { level: 0, timer: 0, cd: 205, evo: false, label: 'BOX VORTEX',  desc: 'Cardboard gravity well that pulls vermin together' },
+  shotgun:   { level: 0, timer: 0, cd: 76,  evo: false, label: 'HAIRBALLS',   desc: 'Heavy shove shotgun blast (great for Pinball!)' },
+  missiles:  { level: 0, timer: 0, cd: 128, evo: false, label: 'LASER DOTS',  desc: 'Homing explosive red-dot micro-rockets' },
+  nova:      { level: 0, timer: 0, cd: 155, evo: false, label: 'HISS WAVE',   desc: 'Defensive shockwave that bowls crowding vermin back' },
+  vortex:    { level: 0, timer: 0, cd: 200, evo: false, label: 'BOX VORTEX',  desc: 'Cardboard gravity well that clumps vermin together' },
 };
 
-// INTENTIONAL BUILD NETWORK: Foundations -> Bridges -> Capstones & Cursed Pacts
+// INTENTIONAL BUILD NETWORK: Linear Foundations vs. Multiplicative Bridges/Capstones
 const UPGRADES = [
-  // Core Foundations (always available)
-  { name: 'BONK POWER', tag: 'FOUNDATION', desc: '+20% all damage', cls: 'power', fn: () => player.dmgMult += 0.20 },
-  { name: 'FAST PAWS', tag: 'FOUNDATION', desc: '+18% attack speed (additive)', cls: 'power', fn: () => { player.atkSpeedBonus += 0.18; player.fastPawsStacks++; } },
-  { name: 'PREDATOR EYE', tag: 'FOUNDATION', desc: '+12% crit chance & +20% crit dmg', cls: 'power', fn: () => { player.crit += 0.12; player.critMult += 0.20; } },
-  { name: 'ZOOMIES PAWS', tag: 'MOBILITY', desc: '+12% move speed', cls: 'power', fn: () => player.speed *= 1.12 },
-  { name: 'CHONKY HP', tag: 'SURVIVAL', desc: '+30 max HP & heal 30', cls: 'power', fn: () => { player.maxhp += 30; healPlayer(30); } },
-  { name: 'THICK FUR', tag: 'SURVIVAL', desc: 'Take 3 less damage per hit', cls: 'power', fn: () => player.armor += 3 },
-  { name: 'POWER NAP', tag: 'SURVIVAL', desc: 'Heal 50% + overshield + regen boost', cls: 'power', fn: () => { healPlayer(player.maxhp * 0.5); player.regenBoost = Math.min(2.2, player.regenBoost + 0.4); } },
-  { name: 'VAMPIRE FANGS', tag: 'VAMPIRE', desc: 'Heal 3% dmg dealt (overflow -> Shield)', cls: 'power', fn: () => { player.lifesteal += 0.03; player.lifestealStacks++; } },
-  { name: 'SPIKED COLLAR', tag: 'SURVIVAL', desc: 'Attackers take 28 dmg & bounce back', cls: 'power', fn: () => player.thorns += 28 },
+  // Core Foundations (Defense actually matters now!)
+  { name: 'BONK POWER', tag: 'FOUNDATION', desc: '+16% all damage', cls: 'power', fn: () => player.dmgMult += 0.16 },
+  { name: 'FAST PAWS', tag: 'FOUNDATION', desc: '+14% attack speed (additive)', cls: 'power', fn: () => { player.atkSpeedBonus += 0.14; player.fastPawsStacks++; } },
+  { name: 'PREDATOR EYE', tag: 'FOUNDATION', desc: '+10% crit chance & +15% crit dmg', cls: 'power', fn: () => { player.crit += 0.10; player.critMult += 0.15; } },
+  { name: 'ZOOMIES PAWS', tag: 'MOBILITY', desc: '+11% move speed', cls: 'power', fn: () => player.speed *= 1.11 },
+  { name: 'CHONKY HP', tag: 'DEFENSE', desc: '+35 max HP & heal 35', cls: 'power', fn: () => { player.maxhp += 35; healPlayer(35); } },
+  { name: 'THICK FUR', tag: 'DEFENSE', desc: 'Take 4 less damage per hit (crucial vs swarms)', cls: 'power', fn: () => player.armor += 4 },
+  { name: 'POWER NAP', tag: 'DEFENSE', desc: 'Heal 45% + unlock +1.5 HP/s out-of-combat regen', cls: 'power', fn: () => { healPlayer(player.maxhp * 0.45); player.regenRate = Math.min(4.5, player.regenRate + 1.5); } },
+  { name: 'VAMPIRE FANGS', tag: 'VAMPIRE', desc: 'Heal 2.5% dmg dealt (overflow -> Shield)', cls: 'power', fn: () => { player.lifesteal += 0.025; player.lifestealStacks++; } },
+  { name: 'SPIKED COLLAR', tag: 'DEFENSE', desc: 'Attackers take 35 dmg & get shoved back', cls: 'power', fn: () => player.thorns += 35 },
   { name: 'FROST WHISKERS', tag: 'ELEMENTAL', desc: 'Attacks slow vermin 45% (enables Steam & Superconduct)', cls: 'power', fn: () => player.chill += 0.25 },
   { name: 'CATNIP MAGNET', tag: 'UTILITY', desc: '+55% pickup range', cls: 'power', fn: () => player.magnet *= 1.55 },
   { name: 'CLEVER KITTY', tag: 'UTILITY', desc: '+1 flat XP per gem & +1 Reroll', cls: 'power', fn: () => { player.xpFlat += 1; player.rerolls++; } },
-  { name: '😡 FERAL RAGE', tag: 'VAMPIRE', desc: 'Up to +85% dmg at low HP (stacks)', cls: 'power', fn: () => player.berserk++ },
+  { name: '😡 FERAL RAGE', tag: 'VAMPIRE', desc: 'Up to +80% dmg at low HP (stacks)', cls: 'power', fn: () => player.berserk++ },
 
-  // Archetype Bridges (require real setup!)
+  // Archetype Bridges
   { name: '🎳 PINBALL VERMIN', tag: 'BRIDGE • KINETIC', desc: 'Mallet & Slam bowl vermin into crowds for heavy collision dmg!', cls: 'synergy',
     cond: () => (weapons.bonk.level >= 2 || weapons.shotgun.level >= 1 || weapons.nova.level >= 1) && player.pinball < 2,
     fn: () => player.pinball++ },
-  { name: '💨 THERMAL OVERLOAD', tag: 'BRIDGE • ELEMENTAL', desc: 'Steam blasts (Fire + Chill) deal 2.3x dmg & chain-burn!', cls: 'synergy',
+  { name: '💨 THERMAL OVERLOAD', tag: 'BRIDGE • ELEMENTAL', desc: 'Steam blasts (Fire + Chill) deal 2.4x dmg & chain-burn!', cls: 'synergy',
     cond: () => weapons.flame.level >= 2 && player.chill > 0 && !player.thermal,
     fn: () => player.thermal = true },
-  { name: '⚡ SUPERCONDUCT', tag: 'BRIDGE • ELEMENTAL', desc: 'Static Fur vs Chilled vermin deals 2.4x dmg & stuns!', cls: 'synergy',
+  { name: '⚡ SUPERCONDUCT', tag: 'BRIDGE • ELEMENTAL', desc: 'Static Fur vs Chilled vermin deals 2.5x dmg & stuns!', cls: 'synergy',
     cond: () => weapons.lightning.level >= 2 && player.chill > 0 && !player.superconduct,
     fn: () => player.superconduct = true },
   { name: '✨ CRIT CASCADE', tag: 'BRIDGE • PRECISION', desc: 'Crits have 35% chance to fire a free chain-lightning arc!', cls: 'synergy',
-    cond: () => player.crit >= 0.24 && !player.critCascade,
+    cond: () => player.crit >= 0.22 && !player.critCascade,
     fn: () => player.critCascade = true },
   { name: '⚡ TWIN POUNCE', tag: 'BRIDGE • POUNCE', desc: '+1 SPACE Pounce charge & kills recharge Slam 2x faster!', cls: 'synergy',
     cond: () => player.level >= 4 && !player.twinSlam,
     fn: () => { player.twinSlam = true; player.maxSlamCharges = 2; player.slamCharges = 2; } },
 
-  // Build Capstones & Weapon Evolutions (the earned game-breakers!)
-  { name: '🏆 RICOCHET ENGINE', tag: 'CAPSTONE • KINETIC', desc: 'Bowled vermin ricochet 3x & EXPLODE on impact! (Req: Pinball + Mallet Lv4 / Vortex)', cls: 'capstone',
+  // Earned Build Capstones & Evolutions (the true game-breakers!)
+  { name: '🏆 RICOCHET ENGINE', tag: 'CAPSTONE • KINETIC', desc: 'Bowled vermin ricochet 3x & EXPLODE on impact!', cls: 'capstone',
     cond: () => player.pinball >= 1 && (weapons.bonk.level >= 4 || weapons.vortex.level >= 1) && !player.ricochetEngine,
     fn: () => { player.ricochetEngine = true; player.pinball++; } },
-  { name: '🏆 ZERO-BURN REACTOR', tag: 'CAPSTONE • ELEMENTAL', desc: 'Steam & Superconduct blasts pull vermin inward and chain into each other!', cls: 'capstone',
+  { name: '🏆 ZERO-BURN REACTOR', tag: 'CAPSTONE • ELEMENTAL', desc: 'Steam & Superconduct blasts pull vermin inward & chain into each other!', cls: 'capstone',
     cond: () => (player.thermal || player.superconduct) && (weapons.flame.level + weapons.lightning.level >= 5) && !player.absoluteZeroBurn,
     fn: () => player.absoluteZeroBurn = true },
-  { name: '🏆 HEMORRHAGE ENGINE', tag: 'CAPSTONE • VAMPIRE', desc: '2x lifesteal cap & every 25 HP healed/shielded unleashes a Crimson Nova!', cls: 'capstone',
+  { name: '🏆 HEMORRHAGE ENGINE', tag: 'CAPSTONE • VAMPIRE', desc: '2.3x lifesteal cap & every 25 HP healed/shielded blasts a Crimson Nova!', cls: 'capstone',
     cond: () => player.lifestealStacks >= 2 && player.curses.length >= 1 && !player.hemorrhage,
     fn: () => player.hemorrhage = true },
   { name: '🏆 FELINE REFLEXES', tag: 'CAPSTONE • PRECISION', desc: 'Every crit shaves 0.25s off Pounce Slam & +65% Crit Damage!', cls: 'capstone',
@@ -515,7 +495,7 @@ const UPGRADES = [
   { name: '🏆 AFTERSHOCK POUNCE', tag: 'CAPSTONE • POUNCE', desc: 'Landing SPACE Pounce Slam fires ALL equipped sub-weapons at once!', cls: 'capstone',
     cond: () => player.twinSlam && ownedWeaponKeys().length >= 3 && !player.aftershock,
     fn: () => player.aftershock = true },
-  { name: '🏆 COMBO OVERCLOCK', tag: 'CAPSTONE • BRAWLER', desc: 'Removes the 40x combo cap — damage scales INFINITELY per kill!', cls: 'capstone',
+  { name: '🏆 COMBO OVERCLOCK', tag: 'CAPSTONE • BRAWLER', desc: 'Removes the 30x combo cap — damage scales INFINITELY per kill!', cls: 'capstone',
     cond: () => player.level >= 8 && !player.infiniteCombo,
     fn: () => player.infiniteCombo = true },
   { name: '⭐ DUAL TITAN MALLETS', tag: 'EVOLUTION • MALLET', desc: 'Spawns a 2nd opposite Giant Mallet spinning at turbo speed!', cls: 'capstone',
@@ -525,65 +505,65 @@ const UPGRADES = [
     cond: () => weapons.orbit.level >= 4 && !weapons.orbit.evo,
     fn: () => weapons.orbit.evo = true },
 
-  // Cursed Pacts (gated behind Lv4+ so you consciously choose your poison!)
-  { name: '🩸 BLOOD PACT', tag: 'CURSED PACT', desc: '+60% damage, but -25% max HP', cls: 'cursed',
+  // Cursed Pacts (genuinely scary now without free regen!)
+  { name: '🩸 BLOOD PACT', tag: 'CURSED PACT', desc: '+45% damage, but -25% max HP', cls: 'cursed',
     cond: () => player.level >= 4,
-    fn: () => { player.dmgMult += 0.60; player.maxhp = Math.max(25, Math.floor(player.maxhp * 0.75)); player.hp = Math.min(player.hp, player.maxhp); player.curses.push('🩸'); } },
-  { name: '💀 GLASS CANNON', tag: 'CURSED PACT', desc: '+100% damage, but -40% max HP', cls: 'cursed',
+    fn: () => { player.dmgMult += 0.45; player.maxhp = Math.max(25, Math.floor(player.maxhp * 0.75)); player.hp = Math.min(player.hp, player.maxhp); player.curses.push('🩸'); } },
+  { name: '💀 GLASS CANNON', tag: 'CURSED PACT', desc: '+85% damage, but -45% max HP', cls: 'cursed',
     cond: () => player.level >= 5,
-    fn: () => { player.dmgMult += 1.00; player.maxhp = Math.max(20, Math.floor(player.maxhp * 0.6)); player.hp = Math.min(player.hp, player.maxhp); player.curses.push('💀'); } },
-  { name: '🧪 CURSED STUDIES', tag: 'CURSED PACT', desc: '+50% XP gain, but all vermin +30% HP', cls: 'cursed',
+    fn: () => { player.dmgMult += 0.85; player.maxhp = Math.max(20, Math.floor(player.maxhp * 0.55)); player.hp = Math.min(player.hp, player.maxhp); player.curses.push('💀'); } },
+  { name: '🧪 CURSED STUDIES', tag: 'CURSED PACT', desc: '+45% XP gain, but all vermin +35% HP', cls: 'cursed',
     cond: () => player.level >= 4,
-    fn: () => { player.xpMult += 0.50; enemyHpMult *= 1.30; player.curses.push('🧪'); } },
+    fn: () => { player.xpMult += 0.45; enemyHpMult *= 1.35; player.curses.push('🧪'); } },
   { name: '🐈‍⬛ NINE-LIVES PACT', tag: 'CURSED PACT', desc: '+1 Extra Life (screen-clear revive!), but -35% max HP', cls: 'cursed',
     cond: () => player.level >= 5 && player.lives < 2,
     fn: () => { player.lives++; player.maxhp = Math.max(25, Math.floor(player.maxhp * 0.65)); player.hp = Math.min(player.hp, player.maxhp); player.curses.push('🐈‍⬛'); } },
-  { name: '🔥 ZOOMIES CURSE', tag: 'CURSED PACT', desc: '+30% move & +35% atk speed — vermin move 28% faster!', cls: 'cursed',
+  { name: '🔥 ZOOMIES CURSE', tag: 'CURSED PACT', desc: '+25% move & +30% atk speed — vermin move 28% faster!', cls: 'cursed',
     cond: () => player.level >= 4 && !player.zoomiesCurse,
-    fn: () => { player.zoomiesCurse = true; player.speed *= 1.30; player.atkSpeedBonus += 0.35; enemySpdBonus *= 1.28; player.curses.push('🔥'); } },
-  { name: '🧲 GREED COLLAR', tag: 'CURSED PACT', desc: '+75% XP & double tuna chests — take +40% damage!', cls: 'cursed',
+    fn: () => { player.zoomiesCurse = true; player.speed *= 1.25; player.atkSpeedBonus += 0.30; enemySpdBonus *= 1.28; player.curses.push('🔥'); } },
+  { name: '🧲 GREED COLLAR', tag: 'CURSED PACT', desc: '+65% XP & double tuna chests — take +40% damage!', cls: 'cursed',
     cond: () => player.level >= 4 && !player.greedCollar,
-    fn: () => { player.greedCollar = true; player.xpMult += 0.75; player.curses.push('🧲'); } },
+    fn: () => { player.greedCollar = true; player.xpMult += 0.65; player.curses.push('🧲'); } },
   { name: '💣 VOLATILE CATNIP', tag: 'CURSED PACT', desc: 'Every 6th kill chain-explodes! -25% max HP', cls: 'cursed',
     cond: () => player.level >= 5 && player.volatileCatnip < 2,
     fn: () => { player.volatileCatnip++; player.maxhp = Math.max(25, Math.floor(player.maxhp * 0.75)); player.hp = Math.min(player.hp, player.maxhp); player.curses.push('💣'); } },
-  { name: '⚡ OVERDRIVE HEART', tag: 'CURSED PACT', desc: '+65% attack speed, but HP drains 2.5/sec (no passive regen!)', cls: 'cursed',
+  { name: '⚡ OVERDRIVE HEART', tag: 'CURSED PACT', desc: '+55% attack speed, but HP drains 2.5/sec (disables regen!)', cls: 'cursed',
     cond: () => player.level >= 5 && !player.overdriveHeart,
-    fn: () => { player.overdriveHeart = true; player.atkSpeedBonus += 0.65; player.curses.push('⚡'); } },
-  { name: '🎰 CHAOS CATNIP', tag: 'CURSED PACT', desc: '+2 random weapon levels & +40% crit dmg — spawns a Mini-Boss NOW!', cls: 'cursed',
+    fn: () => { player.overdriveHeart = true; player.atkSpeedBonus += 0.55; player.curses.push('⚡'); } },
+  { name: '🎰 CHAOS CATNIP', tag: 'CURSED PACT', desc: '+2 random weapon levels & +35% crit dmg — spawns a Mini-Boss NOW!', cls: 'cursed',
     cond: () => player.level >= 5,
     fn: () => {
       const owned = ownedWeaponKeys();
       for (let i = 0; i < 2; i++) weapons[owned[Math.floor(Math.random() * owned.length)]].level++;
-      player.critMult += 0.40; player.curses.push('🎰'); spawnBoss(true);
+      player.critMult += 0.35; player.curses.push('🎰'); spawnBoss(true);
     }},
 ];
 
 const MYSTERY = [
   { txt: '💰 JACKPOT! Random weapon +1 LV!', fn: () => { const owned = ownedWeaponKeys(); weapons[owned[Math.floor(Math.random() * owned.length)]].level++; updateWeaponsHUD(); } },
-  { txt: '💰 JACKPOT! Full heal + Overshield!', fn: () => { player.hp = player.maxhp; player.shield = player.maxhp * 0.5; } },
-  { txt: '💰 JACKPOT! +50% XP to next level!', fn: () => { player.xp += Math.ceil(player.xpNext * 0.5); checkLevelUp(); } },
-  { txt: '☠ CURSED TRAP! -22 HP', fn: () => { player.hp -= 22; player.lastHitTime = time; SFX.hurt(); if (player.hp <= 0) handleDeath(); } },
-  { txt: '🎲 GAMBLE! 55%: +50% dmg / 45%: -25% dmg', fn: () => {
-    if (Math.random() < 0.55) { player.dmgMult *= 1.5; popText(player.x, player.y - 32, 'POWER SURGE!', '#2ed573', 18); }
-    else { player.dmgMult *= 0.75; popText(player.x, player.y - 32, 'DRAINED...', '#ff4757', 16); }
+  { txt: '💰 JACKPOT! Full heal + Overshield!', fn: () => { player.hp = player.maxhp; player.shield = player.maxhp * 0.45; } },
+  { txt: '💰 JACKPOT! +45% XP to next level!', fn: () => { player.xp += Math.ceil(player.xpNext * 0.45); checkLevelUp(); } },
+  { txt: '☠ CURSED TRAP! -25 HP', fn: () => { player.hp -= 25; player.lastHitTime = time; SFX.hurt(); if (player.hp <= 0) handleDeath(); } },
+  { txt: '🎲 GAMBLE! 50%: +40% dmg / 50%: -20% dmg', fn: () => {
+    if (Math.random() < 0.5) { player.dmgMult *= 1.4; popText(player.x, player.y - 32, 'POWER SURGE!', '#2ed573', 18); }
+    else { player.dmgMult *= 0.8; popText(player.x, player.y - 32, 'DRAINED...', '#ff4757', 16); }
   }},
 ];
 
 const ETYPES = [
-  { name: 'Field Mouse',  sprite: 'mouse',     r: 14, hp: 28,  speed: 1.75, dmg: 9,  color: '#95a5a6', xp: 1, mass: 0.9 },
-  { name: 'Alley Roach',  sprite: 'roach',     r: 12, hp: 16,  speed: 2.95, dmg: 7,  color: '#d35400', xp: 1, mass: 0.65, lunge: true },
-  { name: 'Sewer Brute',  sprite: 'fatrat',    r: 21, hp: 96,  speed: 1.08, dmg: 16, color: '#9b59b6', xp: 3, mass: 1.85 },
-  { name: 'Dust Mouse',   sprite: 'dustmouse', r: 16, hp: 46,  speed: 1.48, dmg: 11, color: '#1abc9c', xp: 2, mass: 0.9, split: true },
-  { name: 'Alley Bat',    sprite: 'bat',       r: 15, hp: 38,  speed: 2.40, dmg: 13, color: '#a29bfe', xp: 2, mass: 0.75, ghost: true, lunge: true },
-  { name: 'Toxic Skunk',  sprite: 'skunk',     r: 16, hp: 48,  speed: 1.22, dmg: 11, color: '#2ecc71', xp: 2, mass: 1.0, shooter: true },
-  { name: 'Trash Possum', sprite: 'possum',    r: 27, hp: 295, speed: 0.82, dmg: 26, color: '#7f8c8d', xp: 6, mass: 2.6 },
+  { name: 'Field Mouse',  sprite: 'mouse',     r: 14, hp: 36,  speed: 1.95, dmg: 10, color: '#95a5a6', xp: 1, mass: 1.0 },
+  { name: 'Alley Roach',  sprite: 'roach',     r: 12, hp: 22,  speed: 3.15, dmg: 8,  color: '#d35400', xp: 1, mass: 0.75, lunge: true },
+  { name: 'Sewer Brute',  sprite: 'fatrat',    r: 22, hp: 135, speed: 1.25, dmg: 18, color: '#9b59b6', xp: 3, mass: 3.2 },
+  { name: 'Dust Mouse',   sprite: 'dustmouse', r: 16, hp: 56,  speed: 1.65, dmg: 12, color: '#1abc9c', xp: 2, mass: 1.0, split: true },
+  { name: 'Alley Bat',    sprite: 'bat',       r: 15, hp: 46,  speed: 2.65, dmg: 14, color: '#a29bfe', xp: 2, mass: 0.85, ghost: true, lunge: true },
+  { name: 'Toxic Skunk',  sprite: 'skunk',     r: 16, hp: 62,  speed: 1.45, dmg: 12, color: '#2ecc71', xp: 2, mass: 1.2, shooter: true },
+  { name: 'Trash Possum', sprite: 'possum',    r: 28, hp: 360, speed: 0.95, dmg: 28, color: '#7f8c8d', xp: 6, mass: 4.5 },
 ];
 const BOSS_TYPES = [
-  { name: 'THE RAT KING',    r: 44, hp: 1150, speed: 1.15, dmg: 24, color: '#9b59b6' },
-  { name: 'SEWER BARON',     r: 48, hp: 1850, speed: 1.08, dmg: 28, color: '#e74c3c' },
-  { name: 'PLAGUE EMPEROR',  r: 52, hp: 2750, speed: 1.22, dmg: 32, color: '#6c5ce7' },
-  { name: 'GOLDEN CHONKER',  r: 56, hp: 3900, speed: 0.98, dmg: 36, color: '#f1c40f' },
+  { name: 'THE RAT KING',    r: 44, hp: 1550, speed: 1.25, dmg: 26, color: '#9b59b6' },
+  { name: 'SEWER BARON',     r: 48, hp: 2450, speed: 1.18, dmg: 30, color: '#e74c3c' },
+  { name: 'PLAGUE EMPEROR',  r: 52, hp: 3700, speed: 1.32, dmg: 34, color: '#6c5ce7' },
+  { name: 'GOLDEN CHONKER',  r: 56, hp: 5400, speed: 1.08, dmg: 38, color: '#f1c40f' },
 ];
 
 function popText(x, y, txt, color = '#fff', size = 14) {
@@ -600,61 +580,102 @@ function nearestEnemy(x, y, maxDist = 1e9) {
   return best;
 }
 
-function spawnEnemyAt(x, y, forced) {
+// Spawn right outside the ACTUAL viewport rectangle so vermin enter immediately!
+function spawnEdgePos(pad = 44) {
+  const hw = W / 2 + pad, hh = H / 2 + pad;
+  const side = Math.floor(Math.random() * 4);
+  if (side === 0) return { x: player.x + (Math.random() * 2 - 1) * hw, y: player.y - hh };
+  if (side === 1) return { x: player.x + (Math.random() * 2 - 1) * hw, y: player.y + hh };
+  if (side === 2) return { x: player.x - hw, y: player.y + (Math.random() * 2 - 1) * hh };
+  return { x: player.x + hw, y: player.y + (Math.random() * 2 - 1) * hh };
+}
+
+function spawnEnemyAt(x, y, forced, isElite = false) {
   if (enemies.length >= enemyCap()) return;
   const t = forced || ETYPES[0];
-  const hpScale = (1 + (wave - 1) * 0.44) * (1 + (player.level - 1) * 0.025) * enemyHpMult;
+  // Exponential wave HP scaling: unfocused builds get outscaled; real Synergies break through!
+  const hpScale = Math.pow(1.48, wave - 1) * (1 + (player.level - 1) * 0.02) * enemyHpMult * (isElite ? 2.8 : 1);
+  const dmgScale = (1 + (wave - 1) * 0.14) * (isElite ? 1.3 : 1);
   enemies.push({
-    x, y, vx: 0, vy: 0, ...t, maxhp: t.hp * hpScale, hp: t.hp * hpScale,
-    speed: t.speed * enemySpeedScale(), hitCd: 0, flash: 0, slow: 0, burn: 0, stun: 0,
+    x, y, vx: 0, vy: 0, ...t,
+    r: isElite ? Math.round(t.r * 1.25) : t.r,
+    mass: isElite ? Math.max(3.8, t.mass * 2) : t.mass,
+    maxhp: t.hp * hpScale, hp: t.hp * hpScale,
+    dmg: Math.round(t.dmg * dmgScale),
+    speed: t.speed * enemySpeedScale() * (isElite ? 1.08 : 1),
+    xp: isElite ? t.xp * 4 : t.xp,
+    isElite, hitCd: 0, flash: 0, slow: 0, burn: 0, stun: 0,
     launched: 0, launchDmg: 0, bounces: 0, facing: 1, animSeed: Math.random() * 10,
-    shootCd: 55 + Math.random() * 55, lungeCd: 70 + Math.random() * 70,
+    shootCd: 45 + Math.random() * 50, lungeCd: 55 + Math.random() * 65,
     telegraph: 0, lunging: false, lungeTime: 0, dirX: 0, dirY: 0
   });
 }
-function spawnEnemy() {
-  const ang = Math.random() * Math.PI * 2, dist = Math.max(W, H) * 0.56 + Math.random() * 130;
-  let t, roll = Math.random();
-  if (wave >= 5 && roll > 0.92) t = ETYPES[6];
-  else if (wave >= 3 && roll > 0.78) t = ETYPES[5];
-  else if (wave >= 3 && roll > 0.64) t = ETYPES[4];
-  else if (wave >= 2 && roll > 0.50) t = ETYPES[3];
-  else if (roll < 0.32) t = ETYPES[1];
-  else if (roll < 0.44 && wave >= 2) t = ETYPES[2];
-  else t = ETYPES[0];
-  spawnEnemyAt(player.x + Math.cos(ang) * dist, player.y + Math.sin(ang) * dist, t);
+
+function pickEnemyType() {
+  const roll = Math.random();
+  if (wave >= 4 && roll > 0.90) return ETYPES[6]; // Trash Possum
+  if ((wave >= 2 || time > 25) && roll > 0.76) return ETYPES[5]; // Toxic Skunk (ranged!)
+  if (wave >= 2 && roll > 0.62) return ETYPES[4]; // Alley Bat
+  if (wave >= 2 && roll > 0.48) return ETYPES[3]; // Dust Mouse
+  if ((wave >= 2 || time > 16) && roll < 0.18) return ETYPES[2]; // Sewer Brute (armored/heavy)
+  if (roll < 0.42) return ETYPES[1]; // Alley Roach
+  return ETYPES[0]; // Field Mouse
 }
+
+function spawnPack() {
+  const center = spawnEdgePos(48);
+  const packSize = Math.min(6, 2 + Math.floor(wave * 0.8) + (Math.random() < 0.4 ? 1 : 0));
+  const primary = pickEnemyType();
+  for (let i = 0; i < packSize; i++) {
+    const t = i === 0 ? primary : (Math.random() < 0.65 ? primary : ETYPES[Math.random() < 0.5 ? 0 : 1]);
+    spawnEnemyAt(center.x + (Math.random() - 0.5) * 70, center.y + (Math.random() - 0.5) * 70, t, false);
+  }
+}
+
+function spawnElite() {
+  const pos = spawnEdgePos(50);
+  const pool = wave >= 3 ? [ETYPES[2], ETYPES[5], ETYPES[6]] : [ETYPES[2], ETYPES[3], ETYPES[5]];
+  const t = pool[Math.floor(Math.random() * pool.length)];
+  spawnEnemyAt(pos.x, pos.y, t, true);
+  popText(player.x, player.y - 46, `⚠ ELITE ${t.name.toUpperCase()}!`, '#ff4757', 16);
+}
+
 function spawnBoss(isMini = false) {
   const t = BOSS_TYPES[Math.max(0, wave - 2) % BOSS_TYPES.length];
-  const hpScale = (1 + Math.max(0, wave - 2) * 0.48) * (isMini ? 0.55 : 1) * enemyHpMult;
-  const ang = Math.random() * Math.PI * 2;
+  const hpScale = Math.pow(1.42, Math.max(0, wave - 2)) * (isMini ? 0.55 : 1) * enemyHpMult;
+  const pos = spawnEdgePos(60);
   enemies.push({
-    x: player.x + Math.cos(ang) * 350, y: player.y + Math.sin(ang) * 350, vx: 0, vy: 0,
+    x: pos.x, y: pos.y, vx: 0, vy: 0,
     isBoss: true, sprite: 'ratking', name: isMini ? `MINI ${t.name}` : t.name,
-    r: isMini ? 36 : t.r, color: t.color, mass: 5.0,
-    maxhp: t.hp * hpScale, hp: t.hp * hpScale, speed: t.speed * enemySpdBonus, dmg: t.dmg, xp: 24 + wave * 6,
+    r: isMini ? 36 : t.r, color: t.color, mass: 6.5,
+    maxhp: t.hp * hpScale, hp: t.hp * hpScale, speed: t.speed * enemySpdBonus,
+    dmg: Math.round(t.dmg * (1 + (wave - 1) * 0.12)), xp: 24 + wave * 6,
     hitCd: 0, flash: 0, slow: 0, burn: 0, stun: 0, launched: 0, launchDmg: 0, bounces: 0, facing: 1, animSeed: 0,
-    attackCd: 115, telegraph: 0, telegraphType: null, charging: false, chargeTime: 0, dirX: 0, dirY: 0, enraged: false
+    attackCd: 100, telegraph: 0, telegraphType: null, charging: false, chargeTime: 0, dirX: 0, dirY: 0, enraged: false
   });
   showBanner(`👑 ${isMini ? 'CHAOS ' : ''}${t.name} APPROACHES 👑`);
   SFX.boom();
 }
-function spawnChest() {
-  const a = Math.random() * Math.PI * 2, d = 170 + Math.random() * 210;
-  chests.push({ x: player.x + Math.cos(a) * d, y: player.y + Math.sin(a) * d, r: 20 });
+
+function spawnChest(x, y) {
+  if (x === undefined) {
+    const a = Math.random() * Math.PI * 2, d = 160 + Math.random() * 180;
+    x = player.x + Math.cos(a) * d; y = player.y + Math.sin(a) * d;
+  }
+  chests.push({ x, y, r: 20 });
   popText(player.x, player.y - 46, '📦 TUNA CRATE!', '#f9ca24', 15);
 }
 function spawnBarrel() {
   if (barrels.length >= 5) return;
-  const a = Math.random() * Math.PI * 2, d = 160 + Math.random() * 260;
+  const a = Math.random() * Math.PI * 2, d = 150 + Math.random() * 240;
   barrels.push({ x: player.x + Math.cos(a) * d, y: player.y + Math.sin(a) * d, vx: 0, vy: 0, r: 17, armed: false, fuse: 0 });
 }
 
 function detonateBarrel(b) {
   const idx = barrels.indexOf(b); if (idx === -1) return;
   barrels.splice(idx, 1);
-  const dmg = (55 + wave * 18) * player.dmgMult;
-  novas.push({ x: b.x, y: b.y, r: 12, maxR: 135, hit: new Set(), dmg, launch: 14, color: '255,115,40', burn: true });
+  const dmg = (55 + wave * 22) * player.dmgMult;
+  novas.push({ x: b.x, y: b.y, r: 12, maxR: 135, hit: new Set(), dmg, launch: 13, color: '255,115,40', burn: true });
   shake = Math.min(20, shake + 12); hitstop = Math.max(hitstop, 3); SFX.boom();
   popText(b.x, b.y - 18, '💥 CATNIP BOOM!', '#ff9f43', 18);
   for (let i = 0; i < 20; i++) {
@@ -674,17 +695,17 @@ function openChest(c) {
     const k = owned[Math.floor(Math.random() * owned.length)];
     weapons[k].level++; popText(c.x, c.y - 22, `${weapons[k].label} LV${weapons[k].level}!`, '#2ed573', 17);
   }
-  healPlayer(25); SFX.levelup(); updateWeaponsHUD();
+  healPlayer(20); SFX.levelup(); updateWeaponsHUD();
   for (let i = 0; i < 5; i++) gems.push({ x: c.x + (Math.random() - 0.5) * 44, y: c.y + (Math.random() - 0.5) * 44, val: 2 });
   for (let i = 0; i < 16; i++) particles.push({ x: c.x, y: c.y, vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6 - 2, life: 32, color: '#f9ca24', size: 4 });
 }
 
 function launchEnemy(e, force, fx, fy, heavy = false) {
-  const mass = e.isBoss ? 5.5 : (e.mass || 1);
+  if (force <= 0) return;
+  const mass = e.isBoss ? 7.0 : (e.mass || 1);
   const speed = force / mass;
   const a = Math.atan2(e.y - fy, e.x - fx);
   e.vx += Math.cos(a) * speed; e.vy += Math.sin(a) * speed;
-  // Bowling collisions only trigger on true heavy impacts (Slam/Hiss/Hairballs) OR once Pinball Vermin is drafted!
   if ((heavy || player.pinball > 0) && !e.isBoss && speed > 4.2) {
     e.launched = Math.max(e.launched, 20);
     e.launchDmg = (14 + weapons.bonk.level * 5) * player.dmgMult * (1 + player.pinball * 1.15);
@@ -695,13 +716,13 @@ function launchEnemy(e, force, fx, fy, heavy = false) {
 function damageEnemy(e, dmg, opts = {}) {
   if (!enemies.includes(e)) return;
   dmg *= comboMult();
-  if (player.berserk > 0) dmg *= 1 + player.berserk * 0.85 * (1 - player.hp / player.maxhp);
+  if (player.berserk > 0) dmg *= 1 + player.berserk * 0.8 * (1 - player.hp / player.maxhp);
 
   let crit = false;
   if (!opts.ignoreCrit && Math.random() < player.crit) {
     dmg *= player.critMult; crit = true;
     if (player.felineReflexes && player.slamCharges < player.maxSlamCharges) {
-      player.slamCd = Math.max(0, player.slamCd - 15); // 0.25s shaved per crit!
+      player.slamCd = Math.max(0, player.slamCd - 15);
     }
     if (player.critCascade && !opts.noCascade && Math.random() < 0.35) {
       const t = nearestEnemy(e.x, e.y, 240);
@@ -713,11 +734,11 @@ function damageEnemy(e, dmg, opts = {}) {
   }
 
   if (!opts.ignoreCrit && player.chill > 0 && Math.random() < player.chill) {
-    e.slow = 125;
+    e.slow = 120;
     if (e.burn > 0) {
       e.burn = 0;
-      const steamDmg = 30 * player.dmgMult * (player.thermal ? 2.3 : 1);
-      novas.push({ x: e.x, y: e.y, r: 8, maxR: 92, hit: new Set(), dmg: steamDmg, launch: 8, color: '195,240,255', burn: player.thermal, pull: player.absoluteZeroBurn });
+      const steamDmg = 28 * player.dmgMult * (player.thermal ? 2.4 : 1);
+      novas.push({ x: e.x, y: e.y, r: 8, maxR: 92, hit: new Set(), dmg: steamDmg, launch: 6, color: '195,240,255', burn: player.thermal, pull: player.absoluteZeroBurn });
       popText(e.x, e.y - e.r - 12, '💨 STEAM!', '#dff9fb', 15);
     }
   }
@@ -730,41 +751,47 @@ function damageEnemy(e, dmg, opts = {}) {
 
   e.hp -= dmg; e.flash = 6;
   popText(e.x + (Math.random() - 0.5) * 10, e.y - e.r - 2, (crit ? '✦' : '') + Math.round(dmg), crit ? '#f9ca24' : (opts.color || '#fff'), crit ? 16 : 13);
-  for (let i = 0; i < (opts.heavy ? 6 : 3); i++) {
-    particles.push({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, life: 16, color: crit ? '#f9ca24' : e.color, size: 3 });
+  for (let i = 0; i < (opts.heavy ? 5 : 3); i++) {
+    particles.push({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, life: 15, color: crit ? '#f9ca24' : e.color, size: 3 });
   }
 
   if (e.hp <= 0) {
     kills++;
     if (opts.isBowling) bowlingKills++;
-    player.combo++; player.comboTimer = player.infiniteCombo ? 210 : 145;
+    player.combo++; player.comboTimer = player.infiniteCombo ? 190 : 115;
     if (player.slamCharges < player.maxSlamCharges) {
-      player.slamCd = Math.max(0, player.slamCd - (player.twinSlam ? 14 : 6));
+      player.slamCd = Math.max(0, player.slamCd - (player.twinSlam ? 12 : 5));
     }
-    if (player.combo === 15 || player.combo === 40 || player.combo === 100) {
+    if (player.combo === 15 || player.combo === 30 || player.combo === 100) {
       popText(player.x, player.y - 36, `🔥 x${player.combo} COMBO!`, '#ffa502', 17);
     }
-    shake = Math.min(15, shake + (e.isBoss ? 20 : 2));
+    shake = Math.min(14, shake + (e.isBoss ? 20 : (e.isElite ? 8 : 1.5)));
 
     if (player.volatileCatnip > 0 && kills % 6 === 0) {
-      novas.push({ x: e.x, y: e.y, r: 10, maxR: 100 + player.volatileCatnip * 22, hit: new Set(), dmg: (34 + wave * 12) * player.dmgMult * player.volatileCatnip, launch: 11, color: '224,86,253' });
+      novas.push({ x: e.x, y: e.y, r: 10, maxR: 100 + player.volatileCatnip * 22, hit: new Set(), dmg: (34 + wave * 14) * player.dmgMult * player.volatileCatnip, launch: 10, color: '224,86,253' });
       SFX.boom();
     }
 
     if (e.isBoss) {
-      chests.push({ x: e.x, y: e.y, r: 20 });
-      if (player.greedCollar) chests.push({ x: e.x + 36, y: e.y, r: 20 });
-      for (let i = 0; i < 4; i++) hearts.push({ x: e.x + (Math.random() - 0.5) * 60, y: e.y + (Math.random() - 0.5) * 60, heal: 25 });
+      spawnChest(e.x, e.y);
+      if (player.greedCollar) spawnChest(e.x + 36, e.y);
+      for (let i = 0; i < 3; i++) hearts.push({ x: e.x + (Math.random() - 0.5) * 60, y: e.y + (Math.random() - 0.5) * 60, heal: 22 });
       for (let i = 0; i < 8; i++) gems.push({ x: e.x + (Math.random() - 0.5) * 80, y: e.y + (Math.random() - 0.5) * 80, val: 4 + wave });
       showBanner(`💀 ${e.name} BONKED! 💀`); SFX.boom();
       for (let i = 0; i < 36; i++) particles.push({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10, life: 40, color: i % 2 ? '#f9ca24' : e.color, size: 5 });
+    } else if (e.isElite) {
+      if (Math.random() < 0.65) spawnChest(e.x, e.y);
+      else orbs.push({ x: e.x, y: e.y });
+      hearts.push({ x: e.x + 18, y: e.y, heal: 18 });
+      for (let i = 0; i < 4; i++) gems.push({ x: e.x + (Math.random() - 0.5) * 40, y: e.y + (Math.random() - 0.5) * 40, val: 3 });
+      popText(e.x, e.y - 24, '★ ELITE DOWN!', '#f9ca24', 17);
     } else {
       gems.push({ x: e.x, y: e.y, val: Math.ceil(e.xp * effectiveXpMult()) + player.xpFlat });
-      if (Math.random() < (e.r >= 26 ? 0.45 : 0.055)) hearts.push({ x: e.x, y: e.y, heal: 16 });
-      if (e.r >= 20 && Math.random() < 0.06) orbs.push({ x: e.x, y: e.y });
+      if (Math.random() < (e.r >= 26 ? 0.35 : 0.04)) hearts.push({ x: e.x, y: e.y, heal: 14 });
+      if (e.r >= 20 && Math.random() < 0.05) orbs.push({ x: e.x, y: e.y });
       if (e.split) {
         for (let i = 0; i < 2; i++) {
-          const ch = { ...e, r: 10, maxhp: e.maxhp * 0.3, hp: e.maxhp * 0.3, speed: e.speed * 1.35, xp: 1, split: false, mass: 0.55 };
+          const ch = { ...e, r: 10, maxhp: e.maxhp * 0.32, hp: e.maxhp * 0.32, speed: e.speed * 1.32, xp: 1, split: false, mass: 0.65 };
           ch.x += (Math.random() - 0.5) * 24; ch.y += (Math.random() - 0.5) * 24; enemies.push(ch);
         }
       }
@@ -779,14 +806,14 @@ function tryPounceSlam() {
   player.slamCharges--;
   if (player.slamCd <= 0) player.slamCd = player.slamMaxCd;
   player.slamDash = 10;
-  player.iframe = Math.max(player.iframe, 22);
+  player.iframe = Math.max(player.iframe, 20);
   player.slamDx = player.moveDx; player.slamDy = player.moveDy;
   SFX.slam();
 }
 function landPounceSlam() {
-  const rad = player.aftershock ? 185 : 138;
-  const dmg = (28 + weapons.bonk.level * 9 + wave * 6) * player.dmgMult;
-  novas.push({ x: player.x, y: player.y, r: 14, maxR: rad, hit: new Set(), dmg, launch: 17, stun: 40, color: '249,202,36' });
+  const rad = player.aftershock ? 180 : 132;
+  const dmg = (24 + weapons.bonk.level * 8 + wave * 6) * player.dmgMult;
+  novas.push({ x: player.x, y: player.y, r: 14, maxR: rad, hit: new Set(), dmg, launch: 16, stun: 36, color: '249,202,36' });
   shake = Math.min(18, shake + 10); hitstop = Math.max(hitstop, 3);
   popText(player.x, player.y - 34, '💥 POUNCE SLAM!', '#f9ca24', 17);
 
@@ -801,44 +828,44 @@ function landPounceSlam() {
   if (player.aftershock) fireAllSubWeapons();
 }
 
-// AUTO-ATTACKING WEAPONS
+// AUTO-ATTACKING WEAPONS (No free forcefield knockback — defense & kiting matter!)
 function fireClaws(dmg) {
-  const cl = weapons.claws, t = nearestEnemy(player.x, player.y, 340); if (!t) return;
+  const cl = weapons.claws, t = nearestEnemy(player.x, player.y, 330); if (!t) return;
   const base = Math.atan2(t.y - player.y, t.x - player.x), cnt = 1 + Math.floor(cl.level / 2);
   for (let i = 0; i < cnt; i++) {
     const a = base + (i - (cnt - 1) / 2) * 0.28;
-    projectiles.push({ type: 'claw', x: player.x, y: player.y, vx: Math.cos(a) * 10, vy: Math.sin(a) * 10, life: 22, rot: a, dmg: (13 + cl.level * 5) * dmg, pierce: 4, hitSet: new Set() });
+    projectiles.push({ type: 'claw', x: player.x, y: player.y, vx: Math.cos(a) * 9.8, vy: Math.sin(a) * 9.8, life: 22, rot: a, dmg: (10 + cl.level * 4) * dmg, pierce: 3, hitSet: new Set() });
   }
   SFX.slash();
 }
 function fireFisharang(dmg) {
-  const th = weapons.thrower, t = nearestEnemy(player.x, player.y); if (!t) return;
+  const th = weapons.thrower, t = nearestEnemy(player.x, player.y, 440); if (!t) return;
   const a = Math.atan2(t.y - player.y, t.x - player.x);
-  projectiles.push({ type: 'fish', x: player.x, y: player.y, vx: Math.cos(a) * 8.2, vy: Math.sin(a) * 8.2, life: 95, maxLife: 95, rot: 0, dmg: (15 + th.level * 5) * dmg, pierce: 7, hitSet: new Set() });
+  projectiles.push({ type: 'fish', x: player.x, y: player.y, vx: Math.cos(a) * 8.2, vy: Math.sin(a) * 8.2, life: 92, maxLife: 92, rot: 0, returning: false, dmg: (11 + th.level * 4) * dmg, pierce: 6, hitSet: new Set() });
 }
 function fireLightning(dmg) {
   const li = weapons.lightning; let src = { x: player.x, y: player.y }; const hitSet = new Set();
   for (let c = 0; c < 1 + li.level; c++) {
-    const t = nearestEnemy(src.x, src.y, 265); if (!t || hitSet.has(t)) break;
+    const t = nearestEnemy(src.x, src.y, 255); if (!t || hitSet.has(t)) break;
     hitSet.add(t); bolts.push({ x1: src.x, y1: src.y, x2: t.x, y2: t.y, life: 12 });
-    const mult = t.slow > 0 ? (player.superconduct ? 2.4 : 1.5) : 1;
-    damageEnemy(t, (12 + li.level * 5.5) * dmg * mult, { color: '#70a1ff' });
+    const mult = t.slow > 0 ? (player.superconduct ? 2.5 : 1.45) : 1;
+    damageEnemy(t, (9 + li.level * 4.5) * dmg * mult, { color: '#70a1ff' });
     if (t.slow > 0 && player.superconduct) {
-      t.stun = Math.max(t.stun, 45); popText(t.x, t.y - 22, '⚡ CONDUCT!', '#70a1ff', 14);
+      t.stun = Math.max(t.stun, 42); popText(t.x, t.y - 22, '⚡ CONDUCT!', '#70a1ff', 14);
       if (player.absoluteZeroBurn) {
-        novas.push({ x: t.x, y: t.y, r: 8, maxR: 85, hit: new Set(), dmg: 22 * dmg, launch: 0, color: '112,161,255', burn: true, pull: true });
+        novas.push({ x: t.x, y: t.y, r: 8, maxR: 85, hit: new Set(), dmg: 20 * dmg, launch: 0, color: '112,161,255', burn: true, pull: true });
       }
     }
-    launchEnemy(t, 5, player.x, player.y, false); src = t;
+    src = t;
   }
   if (hitSet.size) SFX.zap();
 }
 function fireShotgun(dmg) {
-  const sg = weapons.shotgun, t = nearestEnemy(player.x, player.y); if (!t) return;
+  const sg = weapons.shotgun, t = nearestEnemy(player.x, player.y, 380); if (!t) return;
   const base = Math.atan2(t.y - player.y, t.x - player.x), pellets = 2 + sg.level;
   for (let i = 0; i < pellets; i++) {
     const a = base + (i - (pellets - 1) / 2) * 0.17;
-    projectiles.push({ type: 'pellet', x: player.x, y: player.y, vx: Math.cos(a) * 9.5, vy: Math.sin(a) * 9.5, life: 36, rot: a, dmg: (7 + sg.level * 2.5) * dmg });
+    projectiles.push({ type: 'pellet', x: player.x, y: player.y, vx: Math.cos(a) * 9.5, vy: Math.sin(a) * 9.5, life: 34, rot: a, dmg: (5.5 + sg.level * 2) * dmg });
   }
   SFX.noise(0.06, 0.08, 1300);
 }
@@ -846,17 +873,17 @@ function fireMissiles(dmg) {
   const mi = weapons.missiles;
   for (let i = 0; i < 1 + Math.floor(mi.level / 2); i++) {
     const a = Math.random() * Math.PI * 2;
-    projectiles.push({ type: 'missile', x: player.x, y: player.y, vx: Math.cos(a) * 3.8, vy: Math.sin(a) * 3.8, life: 165, rot: a, dmg: (21 + mi.level * 8) * dmg });
+    projectiles.push({ type: 'missile', x: player.x, y: player.y, vx: Math.cos(a) * 3.8, vy: Math.sin(a) * 3.8, life: 160, rot: a, dmg: (16 + mi.level * 6.5) * dmg });
   }
 }
 function fireNova(dmg) {
   const no = weapons.nova;
-  novas.push({ x: player.x, y: player.y, r: 12, maxR: 125 + no.level * 26, hit: new Set(), dmg: (16 + no.level * 6.5) * dmg, launch: 14, color: '255,205,40' });
+  novas.push({ x: player.x, y: player.y, r: 12, maxR: 122 + no.level * 24, hit: new Set(), dmg: (13 + no.level * 5.5) * dmg, launch: 12, color: '255,205,40' });
 }
 function dropVortex(dmg) {
   const vx = weapons.vortex, t = nearestEnemy(player.x, player.y, 340);
   const x = t ? t.x : player.x + player.moveDx * 95, y = t ? t.y : player.y + player.moveDy * 95;
-  vortices.push({ x, y, r: 95 + vx.level * 18, life: 155 + vx.level * 20, dmg: (5 + vx.level * 2.8) * dmg });
+  vortices.push({ x, y, r: 95 + vx.level * 16, life: 150 + vx.level * 18, dmg: (4 + vx.level * 2.2) * dmg });
 }
 function fireAllSubWeapons() {
   const dmg = player.dmgMult;
@@ -873,17 +900,17 @@ function updateWeapons() {
   const dmg = player.dmgMult, atkSpd = effectiveAtkSpeed();
   const b = weapons.bonk;
   if (b.level > 0) {
-    bonkAngle += (b.evo ? 0.092 : 0.068) * atkSpd * (1 + b.level * 0.11);
-    const reach = 58 + b.level * 10;
+    bonkAngle += (b.evo ? 0.082 : 0.056) * atkSpd * (1 + b.level * 0.09);
+    const reach = 56 + b.level * 9;
     const angles = b.evo ? [bonkAngle, bonkAngle + Math.PI] : [bonkAngle];
     for (const ang of angles) {
       const hx = player.x + Math.cos(ang) * reach, hy = player.y + Math.sin(ang) * reach;
       for (const e of [...enemies]) {
-        if (e.hitCd <= 0 && Math.hypot(e.x - hx, e.y - hy) < e.r + 22) {
-          damageEnemy(e, (11 + b.level * 5) * dmg, { heavy: true });
-          // Normal mallet knocks back; Pinball Vermin turns every mallet swing into a bowling strike!
-          launchEnemy(e, 10 + b.level * 1.1, player.x, player.y, player.pinball > 0);
-          e.hitCd = 16; SFX.bonk(player.combo);
+        if (e.hitCd <= 0 && Math.hypot(e.x - hx, e.y - hy) < e.r + 20) {
+          damageEnemy(e, (7 + b.level * 3.8) * dmg, { heavy: true });
+          // Light stagger (4.8) by default; Pinball Vermin turns it into heavy bowling!
+          launchEnemy(e, player.pinball > 0 ? (11 + b.level) : 4.8, player.x, player.y, player.pinball > 0);
+          e.hitCd = 22; SFX.bonk(player.combo);
         }
       }
       for (const br of [...barrels]) {
@@ -896,40 +923,42 @@ function updateWeapons() {
   }
   const o = weapons.orbit;
   if (o.level > 0) {
-    orbitSpin += (o.evo ? 0.25 : 0.15) * atkSpd * (1 + o.level * 0.1);
-    const count = (o.evo ? 4 : 1) + o.level, orbitR = 74 + o.level * 8;
+    orbitSpin += (o.evo ? 0.22 : 0.13) * atkSpd * (1 + o.level * 0.09);
+    const count = (o.evo ? 4 : 1) + o.level, orbitR = 72 + o.level * 8;
     for (let i = 0; i < count; i++) {
       const a = orbitSpin + (i / count) * Math.PI * 2;
       const ox = player.x + Math.cos(a) * orbitR, oy = player.y + Math.sin(a) * orbitR;
       for (const e of [...enemies]) {
         if (e.hitCd <= 0 && Math.hypot(e.x - ox, e.y - oy) < e.r + 12) {
-          damageEnemy(e, (8.5 + o.level * 3.8) * dmg, { color: '#70f5ff' }); launchEnemy(e, 7, player.x, player.y, false); e.hitCd = 12;
+          damageEnemy(e, (6.5 + o.level * 3) * dmg, { color: '#70f5ff' });
+          // NO knockback on Cat Bells — pure close-range shredder!
+          e.hitCd = 16;
         }
       }
     }
   }
   const cl = weapons.claws;
-  if (cl.level > 0 && (cl.timer += atkSpd) > cl.cd / (1 + cl.level * 0.16)) { cl.timer = 0; fireClaws(dmg); }
+  if (cl.level > 0 && (cl.timer += atkSpd) > cl.cd / (1 + cl.level * 0.15)) { cl.timer = 0; fireClaws(dmg); }
   const th = weapons.thrower;
-  if (th.level > 0 && (th.timer += atkSpd) > th.cd / (1 + th.level * 0.18)) { th.timer = 0; fireFisharang(dmg); }
+  if (th.level > 0 && (th.timer += atkSpd) > th.cd / (1 + th.level * 0.16)) { th.timer = 0; fireFisharang(dmg); }
   const li = weapons.lightning;
   if (li.level > 0 && (li.timer += atkSpd) > li.cd / (1 + li.level * 0.14)) { li.timer = 0; fireLightning(dmg); }
   const fl = weapons.flame;
-  if (fl.level > 0 && (fl.timer += atkSpd) > 16) {
-    fl.timer = 0; const auraR = 64 + fl.level * 14;
-    for (const e of [...enemies]) if (Math.hypot(e.x - player.x, e.y - player.y) < auraR + e.r) damageEnemy(e, (4.2 + fl.level * 2) * dmg, { burn: true, color: '#ff9f43' });
+  if (fl.level > 0 && (fl.timer += atkSpd) > 18) {
+    fl.timer = 0; const auraR = 62 + fl.level * 13;
+    for (const e of [...enemies]) if (Math.hypot(e.x - player.x, e.y - player.y) < auraR + e.r) damageEnemy(e, (3.2 + fl.level * 1.6) * dmg, { burn: true, color: '#ff9f43' });
   }
   const sg = weapons.shotgun;
-  if (sg.level > 0 && (sg.timer += atkSpd) > sg.cd / (1 + sg.level * 0.18)) { sg.timer = 0; fireShotgun(dmg); }
+  if (sg.level > 0 && (sg.timer += atkSpd) > sg.cd / (1 + sg.level * 0.16)) { sg.timer = 0; fireShotgun(dmg); }
   const mi = weapons.missiles;
-  if (mi.level > 0 && (mi.timer += atkSpd) > mi.cd / (1 + mi.level * 0.18)) { mi.timer = 0; fireMissiles(dmg); }
+  if (mi.level > 0 && (mi.timer += atkSpd) > mi.cd / (1 + mi.level * 0.16)) { mi.timer = 0; fireMissiles(dmg); }
   const no = weapons.nova;
-  if (no.level > 0 && (no.timer += atkSpd) > no.cd / (1 + no.level * 0.14)) { no.timer = 0; fireNova(dmg); }
+  if (no.level > 0 && (no.timer += atkSpd) > no.cd / (1 + no.level * 0.13)) { no.timer = 0; fireNova(dmg); }
   const vx = weapons.vortex;
   if (vx.level > 0 && (vx.timer += atkSpd) > vx.cd / (1 + vx.level * 0.14)) { vx.timer = 0; dropVortex(dmg); }
 }
 
-// INTENTIONAL BUILD DRAFT: 4-Weapon Cap, Prerequisite-Gated Bridges & Capstones, Temptation Curses
+// INTENTIONAL BUILD DRAFT
 function renderDraft() {
   const box = document.getElementById('cards'); box.innerHTML = '';
   const picks = [];
@@ -937,11 +966,9 @@ function renderDraft() {
   const locked = Object.keys(weapons).filter(k => weapons[k].level === 0);
   const avail = UPGRADES.filter(u => !u.cond || u.cond());
 
-  // 1. If you earned a Capstone or Weapon Evolution, surface it reliably!
   const capstones = avail.filter(u => u.cls === 'capstone').sort(() => Math.random() - 0.5);
   if (capstones.length && Math.random() < 0.72) picks.push(capstones.pop());
 
-  // 2. Weapon Upgrade OR New Weapon (strictly respects 4-slot cap!)
   if (owned.length < MAX_WEAPONS && locked.length && picks.length < 3 && Math.random() < 0.52) {
     const k = locked[Math.floor(Math.random() * locked.length)];
     picks.push({ name: `🆕 ${weapons[k].label}`, tag: `NEW WEAPON (${owned.length + 1}/${MAX_WEAPONS})`, desc: weapons[k].desc, cls: 'weapon', fn: () => weapons[k].level = 1 });
@@ -950,13 +977,11 @@ function renderDraft() {
     picks.push({ name: `⬆ ${weapons[k].label} LV${weapons[k].level + 1}`, tag: 'WEAPON UPGRADE', desc: weapons[k].desc, cls: 'wup', fn: () => weapons[k].level++ });
   }
 
-  // 3. Archetype Bridge or Cursed Pact (intentional temptation, not spammed every turn)
   const bridges = avail.filter(u => u.cls === 'synergy' && !picks.includes(u)).sort(() => Math.random() - 0.5);
   const curses = avail.filter(u => u.cls === 'cursed' && !picks.includes(u)).sort(() => Math.random() - 0.5);
   if (bridges.length && picks.length < 3 && Math.random() < 0.45) picks.push(bridges.pop());
   else if (curses.length && picks.length < 3 && Math.random() < 0.30) picks.push(curses.pop());
 
-  // 4. Fill remaining slots from Foundations + Owned Weapon Upgrades
   const rest = avail.filter(u => u.cls === 'power' && !picks.includes(u)).sort(() => Math.random() - 0.5);
   while (picks.length < 3 && rest.length) picks.push(rest.pop());
 
@@ -979,7 +1004,8 @@ function checkLevelUp() {
   if (player.xp >= player.xpNext) {
     player.xp -= player.xpNext;
     const prev = currentStage().name; player.level++; player.xpNext = xpForLevel(player.level);
-    healPlayer(18); SFX.levelup();
+    healPlayer(8); // Small top-up only — defense & sustain upgrades matter!
+    SFX.levelup();
     if (currentStage().name !== prev) {
       popText(player.x, player.y - 36, `★ ${currentStage().name}! ★`, '#f9ca24', 18);
       for (let i = 0; i < 24; i++) particles.push({ x: player.x, y: player.y, vx: (Math.random() - 0.5) * 9, vy: (Math.random() - 0.5) * 9, life: 38, color: '#f9ca24', size: 4 });
@@ -992,7 +1018,7 @@ function checkLevelUp() {
 function handleDeath() {
   if (player.lives > 0) {
     player.lives--;
-    player.hp = player.maxhp; player.shield = player.maxhp * 0.5; player.iframe = 90;
+    player.hp = player.maxhp; player.shield = player.maxhp * 0.45; player.iframe = 90;
     novas.push({ x: player.x, y: player.y, r: 16, maxR: 340, hit: new Set(), dmg: 180 * player.dmgMult, launch: 24, stun: 80, color: '224,86,253' });
     eshots.length = 0; SFX.revive(); showBanner(`🐈‍⬛ NINE LIVES REVIVE! 🐈‍⬛`);
     return;
@@ -1017,8 +1043,14 @@ function hurtPlayer(rawDmg, attacker) {
   if (player.shield > 0) { const a = Math.min(player.shield, d); player.shield -= a; d -= a; }
   if (d > 0) { player.hp -= d; popText(player.x, player.y - 22, '-' + d, '#ff4757', 16); SFX.hurt(); }
   else { popText(player.x, player.y - 22, '🛡 BLOCKED', '#4bcffa', 14); }
-  player.lastHitTime = time; player.iframe = 38; shake = Math.min(18, shake + 10);
-  if (attacker) { launchEnemy(attacker, 12, player.x, player.y, false); if (player.thorns > 0) damageEnemy(attacker, player.thorns, { ignoreCrit: true }); }
+  player.lastHitTime = time; player.iframe = 30; shake = Math.min(18, shake + 10);
+  if (attacker) {
+    // Only Spiked Collar shoves attackers back; otherwise heavy swarms stay in your face!
+    if (player.thorns > 0) {
+      launchEnemy(attacker, 10, player.x, player.y, false);
+      damageEnemy(attacker, player.thorns, { ignoreCrit: true });
+    }
+  }
   if (player.hp <= 0) handleDeath();
 }
 
@@ -1028,20 +1060,19 @@ function update() {
   time += 1 / 60;
 
   if (!initialSpawnDone) {
-    for (let i = 0; i < 8; i++) spawnEnemy();
+    for (let i = 0; i < 3; i++) spawnPack();
     for (let i = 0; i < 2; i++) spawnBarrel();
     initialSpawnDone = true;
   }
 
-  // Deliberate 60s waves (no free XP cascade spam)
-  const newWave = Math.floor(time / 60) + 1;
+  // Brisk 45s waves with real boss escalation
+  const newWave = Math.floor(time / 45) + 1;
   if (newWave !== wave) {
     wave = newWave; showBanner(`⚔ WAVE ${wave} ⚔`);
     spawnBoss(false);
   }
   if (waveBannerTimer > 0 && --waveBannerTimer === 0) document.getElementById('wavebanner').style.opacity = 0;
 
-  // Movement: Keyboard OR Analog Left Touch Joystick
   if (player.slamDash > 0) {
     player.slamDash--;
     player.x += player.slamDx * (player.speed * 3.1);
@@ -1064,13 +1095,13 @@ function update() {
       player.moveDx = dx; player.moveDy = dy;
       player.x += dx * player.speed * mag; player.y += dy * player.speed * mag;
       if (Math.abs(dx) > 0.08) player.facing = dx > 0 ? 1 : -1;
-      player.walkPhase += 0.27 * (player.speed / 4.2) * mag;
+      player.walkPhase += 0.27 * (player.speed / 4.1) * mag;
       player.moving = true; idleTimer = 0;
     } else {
       player.moving = false;
-      if (++idleTimer > 180) {
+      if (++idleTimer > 150) {
         idleTimer = 0; popText(player.x, player.y - 44, '🪳 ROACH SWARM!', '#ff6b81', 15);
-        for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2; spawnEnemyAt(player.x + Math.cos(a) * 260, player.y + Math.sin(a) * 260, ETYPES[1]); }
+        for (let i = 0; i < 4; i++) { const p = spawnEdgePos(30); spawnEnemyAt(p.x, p.y, ETYPES[1]); }
       }
     }
   }
@@ -1084,8 +1115,8 @@ function update() {
 
   if (player.overdriveHeart) {
     player.hp = Math.max(1, player.hp - 2.5 / 60);
-  } else if (time - player.lastHitTime > 5 && player.hp < player.maxhp) {
-    healPlayer(2 * Math.min(2.2, player.regenBoost) / 60);
+  } else if (player.regenRate > 0 && time - player.lastHitTime > 5 && player.hp < player.maxhp) {
+    healPlayer(player.regenRate / 60);
   }
   player.shield = Math.max(0, player.shield - 0.85 / 60);
   if (player.comboTimer > 0) player.comboTimer--; else player.combo = 0;
@@ -1093,21 +1124,24 @@ function update() {
   if (player.iframe > 0) player.iframe--;
   if (player.healFlash > 0) player.healFlash--;
 
-  // Readable spawn pacing
+  // Steady viewport-edge pack spawning — never wandering looking for vermin!
   if (--spawnTimer <= 0) {
-    spawnTimer = Math.max(24, 52 - wave * 3);
-    const count = Math.min(4, 1 + Math.floor(wave / 2));
-    for (let i = 0; i < count; i++) spawnEnemy();
+    spawnTimer = Math.max(48, 105 - wave * 8);
+    spawnPack();
+  }
+  if (--eliteTimer <= 0) {
+    eliteTimer = 60 * 24;
+    spawnElite();
   }
   if (--chestTimer <= 0) { chestTimer = 60 * (player.greedCollar ? 16 : 30); spawnChest(); }
-  if (--barrelTimer <= 0) { barrelTimer = 60 * 11; spawnBarrel(); }
+  if (--barrelTimer <= 0) { barrelTimer = 60 * 12; spawnBarrel(); }
 
   for (let i = vortices.length - 1; i >= 0; i--) {
     const v = vortices[i]; v.life--;
     for (const e of [...enemies]) {
       const d = Math.hypot(v.x - e.x, v.y - e.y);
       if (d < v.r && d > 8) {
-        const pull = e.isBoss ? 0.5 : 2.5;
+        const pull = e.isBoss ? 0.45 : (2.4 / Math.sqrt(e.mass || 1));
         e.x += ((v.x - e.x) / d) * pull; e.y += ((v.y - e.y) / d) * pull;
         if (v.life % 20 === 0) damageEnemy(e, v.dmg, { color: '#e056fd' });
       }
@@ -1129,10 +1163,10 @@ function update() {
     const e = enemies[i]; if (!e) continue;
     if (e.flash > 0) e.flash--;
     if (e.slow > 0) e.slow--;
-    if (e.burn > 0) { e.burn--; if (e.burn % 30 === 0) damageEnemy(e, (4 + weapons.flame.level * 2) * player.dmgMult, { ignoreCrit: true, color: '#ff9f43' }); }
+    if (e.burn > 0) { e.burn--; if (e.burn % 30 === 0) damageEnemy(e, (3.5 + weapons.flame.level * 1.8) * player.dmgMult, { ignoreCrit: true, color: '#ff9f43' }); }
     if (!enemies.includes(e)) continue;
 
-    if (Math.hypot(e.vx, e.vy) > 0.2) { e.x += e.vx; e.y += e.vy; e.vx *= 0.88; e.vy *= 0.88; } else { e.vx = 0; e.vy = 0; }
+    if (Math.hypot(e.vx, e.vy) > 0.2) { e.x += e.vx; e.y += e.vy; e.vx *= 0.86; e.vy *= 0.86; } else { e.vx = 0; e.vy = 0; }
     if (e.launched > 0) {
       e.launched--;
       if (Math.hypot(e.vx, e.vy) > 3.2) {
@@ -1141,7 +1175,7 @@ function update() {
           if (Math.hypot(o.x - e.x, o.y - e.y) < e.r + o.r + 4) {
             damageEnemy(o, e.launchDmg, { isBowling: true, color: '#f9ca24' });
             damageEnemy(e, e.launchDmg * 0.4, { isBowling: true, color: '#f9ca24' });
-            launchEnemy(o, 11, e.x, e.y, e.bounces > 0); SFX.bowling();
+            launchEnemy(o, 10, e.x, e.y, e.bounces > 0); SFX.bowling();
             popText(o.x, o.y - o.r - 10, '🎳 STRIKE!', '#f9ca24', 14);
             if (player.ricochetEngine) {
               novas.push({ x: o.x, y: o.y, r: 8, maxR: 78, hit: new Set(), dmg: e.launchDmg * 0.7, launch: 8, color: '255,159,67' });
@@ -1157,6 +1191,7 @@ function update() {
     if (e.stun > 0) { e.stun--; continue; }
 
     const spd = e.speed * (e.slow > 0 ? 0.55 : 1);
+    const distToPlayer = Math.hypot(player.x - e.x, player.y - e.y);
     e.facing = player.x >= e.x ? 1 : -1;
 
     if (e.isBoss) {
@@ -1166,9 +1201,10 @@ function update() {
         if (--e.telegraph === 0) {
           if (e.telegraphType === 'charge') { e.charging = true; e.chargeTime = 36; }
           else if (e.telegraphType === 'storm') {
-            for (let k = 0; k < 14; k++) {
-              const a = (k / 14) * Math.PI * 2 + time;
-              eshots.push({ x: e.x, y: e.y, vx: Math.cos(a) * 3.8, vy: Math.sin(a) * 3.8, life: 185, dmg: e.dmg * 0.55, r: 8, kind: 'boss' });
+            const cnt = e.enraged ? 18 : 14;
+            for (let k = 0; k < cnt; k++) {
+              const a = (k / cnt) * Math.PI * 2 + time;
+              eshots.push({ x: e.x, y: e.y, vx: Math.cos(a) * 3.9, vy: Math.sin(a) * 3.9, life: 185, dmg: e.dmg * 0.55, r: 8, kind: 'boss' });
             }
           }
         }
@@ -1178,25 +1214,35 @@ function update() {
         const a = Math.atan2(player.y - e.y, player.x - e.x); e.x += Math.cos(a) * spd; e.y += Math.sin(a) * spd;
         if (e.attackCd <= 0) {
           const r = Math.random();
-          if (r < 0.48) { e.telegraph = 28; e.telegraphType = 'charge'; e.dirX = Math.cos(a); e.dirY = Math.sin(a); popText(e.x, e.y - e.r - 18, '⚠ CHARGE!', '#f9ca24', 15); }
-          else if (r < 0.8) { e.telegraph = 24; e.telegraphType = 'storm'; popText(e.x, e.y - e.r - 18, '☠ VENOM STORM!', '#ff4757', 15); }
-          else { for (let k = 0; k < 4; k++) { const sa = Math.random() * Math.PI * 2; spawnEnemyAt(e.x + Math.cos(sa) * 90, e.y + Math.sin(sa) * 90, ETYPES[1]); } popText(e.x, e.y - e.r - 18, 'SUMMON ROACHES!', '#2ed573', 14); }
-          e.attackCd = e.enraged ? 95 : 140;
+          if (r < 0.45) { e.telegraph = 26; e.telegraphType = 'charge'; e.dirX = Math.cos(a); e.dirY = Math.sin(a); popText(e.x, e.y - e.r - 18, '⚠ CHARGE!', '#f9ca24', 15); }
+          else if (r < 0.80) { e.telegraph = 22; e.telegraphType = 'storm'; popText(e.x, e.y - e.r - 18, '☠ VENOM STORM!', '#ff4757', 15); }
+          else { for (let k = 0; k < 5; k++) { const sa = Math.random() * Math.PI * 2; spawnEnemyAt(e.x + Math.cos(sa) * 85, e.y + Math.sin(sa) * 85, ETYPES[1]); } popText(e.x, e.y - e.r - 18, 'SUMMON ROACHES!', '#2ed573', 14); }
+          e.attackCd = e.enraged ? 85 : 130;
+        }
+      }
+    } else if (e.shooter) {
+      // Skunks hold ~210px range so they actually flank & pressure you with venom shots!
+      const a = Math.atan2(player.y - e.y, player.x - e.x);
+      if (distToPlayer > 230) { e.x += Math.cos(a) * spd; e.y += Math.sin(a) * spd; }
+      else if (distToPlayer < 155) { e.x -= Math.cos(a) * spd * 0.7; e.y -= Math.sin(a) * spd * 0.7; }
+      else { e.x += -Math.sin(a) * spd * 0.6; e.y += Math.cos(a) * spd * 0.6; }
+      if (--e.shootCd <= 0 && distToPlayer < 460) {
+        e.shootCd = Math.max(55, 95 - wave * 6) + Math.random() * 35;
+        const shots = wave >= 3 ? 3 : 1;
+        for (let k = 0; k < shots; k++) {
+          const sa = a + (k - (shots - 1) / 2) * 0.22;
+          eshots.push({ x: e.x, y: e.y, vx: Math.cos(sa) * 4.2, vy: Math.sin(sa) * 4.2, life: 165, dmg: e.dmg, r: 8, kind: 'acid' });
         }
       }
     } else {
-      const dist = Math.hypot(player.x - e.x, player.y - e.y);
-      if (e.lunge && dist < 200 && !e.lunging && e.telegraph <= 0 && --e.lungeCd <= 0) {
-        e.telegraph = 20; const a = Math.atan2(player.y - e.y, player.x - e.x); e.dirX = Math.cos(a); e.dirY = Math.sin(a); e.lungeCd = 120 + Math.random() * 65;
+      if (e.lunge && distToPlayer < 210 && !e.lunging && e.telegraph <= 0 && --e.lungeCd <= 0) {
+        e.telegraph = 18; const a = Math.atan2(player.y - e.y, player.x - e.x); e.dirX = Math.cos(a); e.dirY = Math.sin(a); e.lungeCd = 105 + Math.random() * 55;
       }
       if (e.telegraph > 0) { if (--e.telegraph === 0) { e.lunging = true; e.lungeTime = 16; } }
-      else if (e.lunging) { e.x += e.dirX * spd * 3.0; e.y += e.dirY * spd * 3.0; if (--e.lungeTime <= 0) e.lunging = false; }
+      else if (e.lunging) { e.x += e.dirX * spd * 3.1; e.y += e.dirY * spd * 3.1; if (--e.lungeTime <= 0) e.lunging = false; }
       else { const a = Math.atan2(player.y - e.y, player.x - e.x); e.x += Math.cos(a) * spd; e.y += Math.sin(a) * spd; }
     }
-    if (e.shooter && --e.shootCd <= 0) {
-      e.shootCd = 88 + Math.random() * 50; const a = Math.atan2(player.y - e.y, player.x - e.x);
-      eshots.push({ x: e.x, y: e.y, vx: Math.cos(a) * 4.0, vy: Math.sin(a) * 4.0, life: 165, dmg: e.dmg, r: 8, kind: 'acid' });
-    }
+
     if (e.hitCd > 0) e.hitCd--;
     if (player.iframe <= 0 && Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r - 2) hurtPlayer(e.dmg, e);
   }
@@ -1209,6 +1255,7 @@ function update() {
       p.vx = Math.cos(p.rot) * 5.2; p.vy = Math.sin(p.rot) * 5.2;
       particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5), vy: (Math.random() - 0.5), life: 10, color: '#ff4757', size: 3 });
     } else if (p.type === 'fish' && p.life < p.maxLife * 0.5) {
+      if (!p.returning) { p.returning = true; p.hitSet.clear(); }
       const a = Math.atan2(player.y - p.y, player.x - p.x); p.vx += Math.cos(a) * 0.55; p.vy += Math.sin(a) * 0.55;
     }
     p.x += p.vx; p.y += p.vy; if (p.type === 'fish') p.rot += 0.35; p.life--;
@@ -1217,10 +1264,11 @@ function update() {
       if (p.hitSet && p.hitSet.has(e)) continue;
       if (Math.hypot(e.x - p.x, e.y - p.y) < e.r + (p.type === 'claw' ? 18 : 10)) {
         damageEnemy(e, p.dmg, { color: p.type === 'reflected' ? '#f9ca24' : '#fff' });
-        launchEnemy(e, p.type === 'pellet' ? 9.5 : 5, p.x, p.y, p.type === 'pellet');
+        // Only Hairball Shotgun meaningfully shoves enemies; Claws/Fish/Missiles deal pure damage!
+        if (p.type === 'pellet') launchEnemy(e, 9.0, p.x, p.y, true);
         if (p.type === 'missile') {
           for (let j = 0; j < 10; j++) particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, life: 20, color: '#ff9f43', size: 4 });
-          for (const e2 of [...enemies]) if (e2 !== e && Math.hypot(e2.x - p.x, e2.y - p.y) < 56) damageEnemy(e2, p.dmg * 0.55);
+          for (const e2 of [...enemies]) if (e2 !== e && Math.hypot(e2.x - p.x, e2.y - p.y) < 54) damageEnemy(e2, p.dmg * 0.55);
         }
         if (p.hitSet) { p.hitSet.add(e); if (--p.pierce <= 0) { rm = true; break; } } else { rm = true; break; }
       }
@@ -1319,7 +1367,7 @@ function draw() {
   }
 
   if (weapons.flame.level > 0) {
-    const r = 64 + weapons.flame.level * 14;
+    const r = 62 + weapons.flame.level * 13;
     const g = ctx.createRadialGradient(px, py, 10, px, py, r);
     g.addColorStop(0, 'rgba(255,140,0,0.02)'); g.addColorStop(0.85, 'rgba(255,100,20,0.15)'); g.addColorStop(1, 'rgba(255,60,0,0.30)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
@@ -1362,6 +1410,10 @@ function draw() {
       ctx.strokeStyle = 'rgba(255,46,99,0.75)'; ctx.lineWidth = e.isBoss ? 18 : 5; ctx.setLineDash([8, 6]);
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + e.dirX * (e.isBoss ? 270 : 135), sy + e.dirY * (e.isBoss ? 270 : 135)); ctx.stroke(); ctx.setLineDash([]);
     }
+    if (e.isElite) {
+      ctx.strokeStyle = '#ff4757'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(sx, sy, e.r + 6 + Math.sin(time * 8) * 2, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(sx, sy + e.r * 0.85, e.r * 0.9, e.r * 0.35, 0, 0, Math.PI * 2); ctx.fill();
     if (e.ghost) ctx.globalAlpha = 0.78;
     const scurry = Math.sin(time * (e.speed * 5.5) + e.animSeed);
@@ -1371,14 +1423,14 @@ function draw() {
     if (e.burn > 0) { ctx.fillStyle = '#ff9f43'; ctx.beginPath(); ctx.arc(sx, sy - e.r - 7, 4 + Math.sin(time * 14), 0, Math.PI * 2); ctx.fill(); }
     if (!e.isBoss && e.hp < e.maxhp) {
       ctx.fillStyle = '#000'; ctx.fillRect(sx - e.r, sy - e.r - 11, e.r * 2, 4);
-      ctx.fillStyle = '#2ed573'; ctx.fillRect(sx - e.r, sy - e.r - 11, e.r * 2 * Math.max(0, e.hp / e.maxhp), 4);
+      ctx.fillStyle = e.isElite ? '#ff4757' : '#2ed573'; ctx.fillRect(sx - e.r, sy - e.r - 11, e.r * 2 * Math.max(0, e.hp / e.maxhp), 4);
     }
   }
 
   const st = currentStage();
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(px, py + 18, 16, 5.5, 0, 0, Math.PI * 2); ctx.fill();
   if (st.aura) { ctx.globalAlpha = 0.28 + Math.sin(time * 6) * 0.1; ctx.fillStyle = st.tint; ctx.beginPath(); ctx.arc(px, py, 28, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
-  if (player.shield > 0) { ctx.strokeStyle = `rgba(110,225,255,${0.4 + 0.45 * (player.shield / (player.maxhp * 0.5))})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, 22, 0, Math.PI * 2); ctx.stroke(); }
+  if (player.shield > 0) { ctx.strokeStyle = `rgba(110,225,255,${0.4 + 0.45 * (player.shield / (player.maxhp * 0.45))})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, 22, 0, Math.PI * 2); ctx.stroke(); }
 
   const catFrame = player.moving && Math.floor(player.walkPhase * 1.4) % 2 === 1 ? 'cat_f2' : 'cat_f1';
   const catBob = player.moving ? Math.abs(Math.sin(player.walkPhase)) * -4 : Math.sin(time * 4) * 1.2;
@@ -1394,7 +1446,7 @@ function draw() {
   if (st.halo) { ctx.strokeStyle = '#00f5ff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(px, py - 36 + catBob, 13, 4, 0, 0, Math.PI * 2); ctx.stroke(); }
 
   if (weapons.bonk.level > 0) {
-    const reach = 58 + weapons.bonk.level * 10;
+    const reach = 56 + weapons.bonk.level * 9;
     const angles = weapons.bonk.evo ? [bonkAngle, bonkAngle + Math.PI] : [bonkAngle];
     for (const ang of angles) {
       ctx.strokeStyle = 'rgba(249,202,36,0.26)'; ctx.lineWidth = 9; ctx.lineCap = 'round';
@@ -1407,7 +1459,7 @@ function draw() {
   }
 
   if (weapons.orbit.level > 0) {
-    const count = (weapons.orbit.evo ? 4 : 1) + weapons.orbit.level, orbitR = 74 + weapons.orbit.level * 8;
+    const count = (weapons.orbit.evo ? 4 : 1) + weapons.orbit.level, orbitR = 72 + weapons.orbit.level * 8;
     ctx.strokeStyle = 'rgba(75,207,250,0.22)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(px, py, orbitR, 0, Math.PI * 2); ctx.stroke();
     for (let i = 0; i < count; i++) {
@@ -1466,7 +1518,6 @@ function draw() {
   }
   ctx.restore();
 
-  // Nearly-invisible floating left touch joystick overlay
   if (joy.active) {
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)'; ctx.lineWidth = 2;
@@ -1476,7 +1527,6 @@ function draw() {
     ctx.beginPath(); ctx.arc(joy.cx, joy.cy, 22, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   } else if (isTouchMode && gameStarted && !paused && !dead) {
-    // Whisper-faint anchor hint in bottom-left when idle
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(72, H - 76, 40, 0, Math.PI * 2); ctx.stroke();
